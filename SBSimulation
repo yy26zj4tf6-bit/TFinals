@@ -1,0 +1,1320 @@
+// App.jsx
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  FolderOpen, FileText, RefreshCw, Search, GripVertical, Settings, Truck, X,
+  PanelsTopLeft, Save, Link2Off, Trash2, Mail, Users, Printer, LogOut, Shield, UserPlus, Lock
+} from "lucide-react";
+
+/* =========================
+   Shared styles
+========================= */
+const kShadow = "shadow-[0_1px_0_rgba(16,24,40,0.04),0_1px_2px_rgba(16,24,40,0.08)]";
+const kCard = `bg-white border rounded-2xl p-4 ${kShadow}`;
+const kBtn = `px-3 py-2 rounded-xl border ${kShadow} bg-white hover:bg-slate-50 inline-flex items-center gap-2 text-sm`;
+const kBtnPrimary = `px-3 py-2 rounded-xl ${kShadow} bg-blue-600 text-white hover:bg-blue-700 inline-flex items-center gap-2 text-sm`;
+
+const Badge = ({ tone = "gray", children }) => (
+  <span
+    className={`px-2 py-0.5 text-xs rounded-full font-medium border ${
+      tone === "green" ? "bg-green-50 text-green-700 border-green-200"
+      : tone === "red" ? "bg-red-50 text-red-700 border-red-200"
+      : tone === "amber" ? "bg-amber-50 text-amber-700 border-amber-200"
+      : tone === "blue" ? "bg-blue-50 text-blue-700 border-blue-200"
+      : "bg-gray-50 text-gray-700 border-gray-200"
+    }`}
+  >
+    {children}
+  </span>
+);
+
+/* =========================
+   Mock data helpers
+========================= */
+const ATHENA = {
+  "0555": "Bismarck ND",
+  "0514": "Aiken SC",
+  "0488": "Quincy FL",
+  "0409": "Athens GA",
+  "0604": "Dothan AL",
+  "0836": "St. Marys GA",
+  "2615": "Valdosta GA",
+};
+const normStore = (s) => {
+  const d = String(s || "").replace(/\D/g, "");
+  return d ? d.padStart(4, "0") : "";
+};
+const getStoreName = (id) => (id && ATHENA[id]) || "—";
+
+const columns = [
+  { key: "store", label: "STORE", w: "w-24" },
+  { key: "trailer", label: "TRAILER", w: "w-28" },
+  { key: "status", label: "STATUS", w: "w-24" },
+  { key: "ms", label: "MS", w: "w-16" },
+];
+
+const cmp = (a, b) => {
+  const lk = (x) => {
+    const n = parseInt(String(x?.lane ?? ""), 10);
+    return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+  };
+  const la = lk(a);
+  const lb = lk(b);
+  if (la !== lb) return la - lb;
+  if (a.store !== b.store) return String(a.store).localeCompare(String(b.store));
+  return String(a.trailer).localeCompare(String(b.trailer));
+};
+
+/* =========================
+   Auth (Welcome + Login)
+========================= */
+function WelcomeLogin({ onLogin, authError }) {
+  const [showWelcome, setShowWelcome] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [u, setU] = useState("");
+  const [p, setP] = useState("");
+
+  useEffect(() => {
+    const t = setTimeout(() => setShowWelcome(false), 1200);
+    return () => clearTimeout(t);
+  }, []);
+
+  const submit = (e) => {
+    e.preventDefault();
+    onLogin(u.trim(), p);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-100 relative">
+      {/* Welcome overlay */}
+      {(showWelcome || !showForm) && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-gradient-to-b from-slate-100 to-slate-200">
+          <div className="w-full max-w-lg mx-auto text-center">
+            <div className="mb-6 inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-blue-600 shadow-lg shadow-blue-600/20">
+              <span className="text-white text-2xl font-bold">TF</span>
+            </div>
+            <h1 className="text-2xl font-semibold text-slate-900">Trailer Finalization</h1>
+            <p className="mt-1 text-slate-600">Secure access is required to continue.</p>
+
+            <div className="mt-6 grid gap-3 text-sm">
+              <div className="mx-auto w-full max-w-md rounded-xl border bg-white p-3 text-left">
+                <div className="font-medium text-slate-800">What you can do</div>
+                <ul className="mt-2 list-disc pl-5 text-slate-600 space-y-1">
+                  <li>Full-screen batch workflow; Exit returns to Home.</li>
+                  <li>Run Final / Hold (lanes) reports; email finalized reports.</li>
+                  <li>Admin controls users, recipients, and redactions.</li>
+                </ul>
+              </div>
+
+              <button
+                className="mx-auto px-4 py-2 rounded-xl border bg-blue-600 text-white hover:bg-blue-700 shadow inline-flex items-center gap-2"
+                onClick={() => setShowForm(true)}
+              >
+                <Lock className="w-4 h-4" /> Enter (Login Required)
+              </button>
+
+              {/* Also allow immediate form without the extra click */}
+              <button
+                className="mx-auto text-xs text-slate-500 hover:underline"
+                onClick={() => setShowForm(true)}
+              >
+                Go to login now
+              </button>
+            </div>
+
+            <div className="mt-6 text-[11px] text-slate-500">Secure Build — Sandbox</div>
+          </div>
+        </div>
+      )}
+
+      {/* Login form panel */}
+      {showForm && (
+        <div className="fixed inset-0 z-[60] grid place-items-center p-4">
+          <div className="w-full max-w-md bg-white border rounded-2xl p-5">
+            <div className="flex items-center gap-2 mb-3">
+              <Shield className="w-5 h-5 text-blue-600" />
+              <div className="font-semibold">Sign in to Trailer Finalization</div>
+            </div>
+            <form className="space-y-3" onSubmit={submit}>
+              <div>
+                <div className="text-xs text-slate-500 mb-1">Username</div>
+                <input
+                  className="w-full px-3 py-2 rounded-xl border"
+                  value={u}
+                  onChange={(e) => setU(e.target.value)}
+                  autoFocus
+                />
+              </div>
+              <div>
+                <div className="text-xs text-slate-500 mb-1">Password</div>
+                <input
+                  type="password"
+                  className="w-full px-3 py-2 rounded-xl border"
+                  value={p}
+                  onChange={(e) => setP(e.target.value)}
+                />
+              </div>
+              {authError && <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-2">{authError}</div>}
+              <div className="flex items-center gap-2 pt-2">
+                <button className={kBtnPrimary} type="submit">
+                  <Lock className="w-4 h-4" /> Sign In
+                </button>
+                <button className={kBtn} type="button" onClick={() => { setU(""); setP(""); }}>
+                  Reset
+                </button>
+              </div>
+            </form>
+            <div className="text-[11px] text-slate-500 mt-3">
+              Access is granted by your Admin (Users tab). Contact your Admin if you need an account.
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* =========================
+   Trailer options (unchanged)
+========================= */
+function TrailerBackendPanel({ row, setRows, batchId, onClose, is126 = false }) {
+  const [edit, setEdit] = useState({
+    trailer: row?.trailer || "",
+    status: row?.status || "Open",
+    ms: !!row?.ms,
+    store: row?.store || "",
+  });
+  const [selectedStop, setSelectedStop] = useState("");
+  const stops = is126 && Array.isArray(row?.stops) ? row.stops : [];
+
+  const applyEdits = () => {
+    setRows((prev) =>
+      prev.map((r) =>
+        r.id === row.id
+          ? {
+              ...r,
+              trailer: String(edit.trailer).trim(),
+              status: edit.status,
+              ms: !!edit.ms,
+              store: is126 ? (Array.isArray(r.stops) && r.stops.length ? r.stops[0] : edit.store) : edit.store,
+            }
+          : r
+      )
+    );
+    onClose();
+  };
+
+  const disassociate = () => {
+    if (is126) {
+      const target = selectedStop ? normStore(selectedStop) : null;
+      setRows((prev) =>
+        prev.map((r) => {
+          if (r.id !== row.id) return r;
+          let s = Array.isArray(r.stops) ? [...r.stops] : [];
+          if (s.length === 0) return r;
+          s = target ? s.filter((x) => normStore(x) !== target) : (s.pop(), s);
+          const newStore = s[0] || "";
+          return { ...r, stops: s, store: newStore };
+        })
+      );
+    } else {
+      setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, store: "" } : r)));
+    }
+    onClose();
+  };
+
+  const removeTrailer = () => {
+    setRows((prev) => prev.filter((r) => r.id !== row.id));
+    onClose();
+  };
+
+  if (!row) return null;
+  return (
+    <div className="fixed inset-0 z-50">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className="absolute top-0 right-0 h-full w-full max-w-md bg-white border-l p-5 overflow-auto">
+        <div className="flex items-center justify-between mb-3">
+          <div className="text-lg font-semibold">Trailer Options</div>
+          <button className={kBtn} onClick={onClose}>
+            <X className="w-4 h-4" /> Close
+          </button>
+        </div>
+        <div className="text-sm text-slate-600 mb-4">Batch {batchId}</div>
+
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs text-slate-500 mb-1">Trailer ID</div>
+            <input
+              className="w-full px-3 py-2 rounded-xl border"
+              value={edit.trailer}
+              onChange={(e) => setEdit({ ...edit, trailer: e.target.value })}
+            />
+          </div>
+
+          {!is126 && (
+            <div>
+              <div className="text-xs text-slate-500 mb-1">Store</div>
+              <input
+                className="w-full px-3 py-2 rounded-xl border"
+                value={edit.store}
+                onChange={(e) => setEdit({ ...edit, store: e.target.value })}
+              />
+              <div className="mt-1 text-[11px] text-slate-500">Store name: {getStoreName(normStore(edit.store))}</div>
+            </div>
+          )}
+
+          {is126 && (
+            <div className="p-3 rounded-xl border bg-slate-50">
+              <div className="text-xs text-slate-500 mb-1">Stops (Nose → Middle → Tail)</div>
+              {stops.length === 0 ? (
+                <div className="text-sm text-slate-600">TR126 Solo</div>
+              ) : (
+                <ul className="list-disc pl-5 text-sm">
+                  {stops.map((s, i) => (
+                    <li key={i} className="flex items-center justify-between">
+                      <span className="font-mono">{s}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-3">
+                <div className="text-xs text-slate-500 mb-1">Disassociate stop (optional)</div>
+                <select
+                  className="w-full px-3 py-2 rounded-xl border"
+                  value={selectedStop}
+                  onChange={(e) => setSelectedStop(e.target.value)}
+                >
+                  <option value="">(remove last stop)</option>
+                  {stops.map((s, i) => (
+                    <option key={i} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-3">
+            <div className="flex items-end">
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={edit.ms}
+                  onChange={(e) => setEdit({ ...edit, ms: e.target.checked })}
+                />
+                Must Ship
+              </label>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-2">
+            <button className={kBtnPrimary} onClick={applyEdits}>
+              <Save className="w-4 h-4" /> Save
+            </button>
+            <button className={kBtn} onClick={disassociate}>
+              <Link2Off className="w-4 h-4" /> Disassociate
+            </button>
+            <button className={kBtn} onClick={removeTrailer}>
+              <Trash2 className="w-4 h-4" /> Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TrailerOptionMini({ row, setRows, batchId, onClose, onRevise }) {
+  const setStatus = (s) => {
+    setRows((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: s } : r)));
+  };
+  const current = row?.status || "Open";
+  return (
+    <div className="fixed inset-0 bg-black/40 grid place-items-center p-6" onClick={onClose}>
+      <div className="bg-white rounded-xl border p-4 w-[432px] h-[253px] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between mb-3">
+          <div className="font-semibold">Trailer Option</div>
+          <button className={kBtn} onClick={onClose}>
+            <X className="w-4 h-4" /> Close
+          </button>
+        </div>
+        <div className="text-xs text-slate-500 mb-2">Batch {batchId}</div>
+        <div className="flex-1 flex flex-col items-start gap-2">
+          <div className="text-xs text-slate-600">Selection</div>
+          <div className="flex items-center gap-2">
+            <button className={`${current === 'H' ? kBtnPrimary : kBtn}`} onClick={() => setStatus('H')}>HOLD</button>
+            <button className={`${current === 'SL' ? kBtnPrimary : kBtn}`} onClick={() => setStatus('SL')}>SEALED (SL)</button>
+            <button className={`${current === 'Open' ? kBtnPrimary : kBtn}`} onClick={() => setStatus('Open')}>OPEN</button>
+          </div>
+        </div>
+        <div className="pt-2">
+          <button className={kBtnPrimary} onClick={onRevise}>Revise</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   Reports modal
+========================= */
+function ReportModal({ batchId, rows, recipients, onClose, onPrint, onSend, mode, setMode }) {
+  const sl = rows.filter((r) => r.status === "SL").length;
+  const h = rows.filter((r) => r.status === "H").length;
+  const total = rows.length;
+  const lanes = Array.from({ length: 24 }, (_, i) => i + 1).filter((n) => ![1, 2, 3, 4, 10].includes(n));
+  const holdByLane = lanes.map((ln) => ({
+    lane: ln,
+    items: rows.filter((r) => r.status === "H" && Number.parseInt(String(r.lane), 10) === ln),
+  }));
+
+  return (
+    <div className="fixed inset-0 bg-black/40 grid place-items-center p-6" onClick={onClose}>
+      <div className="bg-white rounded-2xl max-w-5xl w-full border p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <div className="text-lg font-semibold">Batch {batchId} — Report</div>
+          <button className={kBtn} onClick={onClose}>Close</button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button className={`${mode === 'final' ? kBtnPrimary : kBtn}`} onClick={() => setMode('final')}>Finalized</button>
+          <button className={`${mode === 'hold' ? kBtnPrimary : kBtn}`} onClick={() => setMode('hold')}>Hold (Lanes)</button>
+        </div>
+
+        {mode === 'final' ? (
+          <>
+            <div className="grid grid-cols-3 gap-4">
+              <div className={kCard}>
+                <div className="text-sm text-slate-600">SL</div>
+                <div className="text-3xl font-semibold">{sl}</div>
+              </div>
+              <div className={kCard}>
+                <div className="text-sm text-slate-600">H</div>
+                <div className="text-3xl font-semibold">{h}</div>
+              </div>
+              <div className={kCard}>
+                <div className="text-sm text-slate-600">Total</div>
+                <div className="text-3xl font-semibold">{total}</div>
+              </div>
+            </div>
+
+            <div className="border rounded-2xl p-4">
+              <div className="font-semibold mb-2">Recipients (Finalized report only)</div>
+              {recipients.length ? (
+                <ul className="list-disc pl-5 text-sm">
+                  {recipients.map((r, i) => (
+                    <li key={i}>
+                      <span className={r.active ? "" : "line-through opacity-60"}>{r.email}</span>
+                      {!r.active && <span className="ml-2 text-xs text-slate-500">(inactive)</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="text-sm text-slate-500">No recipients configured yet. Add them in Admin.</div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button className={kBtn} onClick={onPrint}>
+                <Printer className="w-4 h-4" /> Print Report
+              </button>
+              <button className={`${recipients.some((r) => r.active) ? kBtnPrimary : kBtn}`} onClick={onSend} disabled={!recipients.some((r) => r.active)}>
+                <Mail className="w-4 h-4" /> Send Report
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="text-sm text-slate-600">Hold lanes shown for 5–24 (excluding 10). Blank lanes indicate no holds.</div>
+            <div className="border rounded-2xl overflow-hidden">
+              <div className="grid grid-cols-12 px-4 py-2 border-b text-xs font-semibold text-slate-600">
+                <div className="col-span-2">Lane</div>
+                <div className="col-span-10">Stores on Hold</div>
+              </div>
+              <div>
+                {holdByLane.map(({ lane, items }) => (
+                  <div key={lane} className="grid grid-cols-12 px-4 py-2 border-t text-sm">
+                    <div className="col-span-2">{lane}</div>
+                    <div className="col-span-10">
+                      {items.length ? (
+                        <div className="flex flex-wrap gap-2">
+                          {items.map((it) => (
+                            <span key={`${lane}-${it.id}`} className="inline-flex items-center gap-2 px-2 py-0.5 rounded-full border">
+                              <span className="font-medium">{it.store}</span>
+                              <span className="text-xs text-slate-500">{String(it.trailer)}</span>
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button className={kBtn} onClick={onPrint}>
+                <Printer className="w-4 h-4" /> Print Report
+              </button>
+              <button className={kBtn} disabled>
+                <Mail className="w-4 h-4" /> Send Report (Finalized only)
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   Common Batch Screen
+========================= */
+function CommonBatchScreen({ batchId, seedRows, onExit, allowFinalize = true, recipients }) {
+  const [rows, setRows] = useState(seedRows);
+  const [selectedId, setSelectedId] = useState(null);
+  const [highlightedIds, setHighlightedIds] = useState([]);
+  const [finalized, setFinalized] = useState(false);
+  const [showReport, setShowReport] = useState(false);
+  const [reportMode, setReportMode] = useState('final');
+  const [slStore, setSlStore] = useState("");
+  const [slTrailer, setSlTrailer] = useState("");
+  const [showBackend, setShowBackend] = useState(false);
+  const [showOption, setShowOption] = useState(false);
+  const [sentToast, setSentToast] = useState("");
+
+  const sortedRows = useMemo(() => [...rows].sort(cmp), [rows]);
+  const counts = useMemo(
+    () => ({
+      sl: rows.filter((r) => r.status === "SL").length,
+      h: rows.filter((r) => r.status === "H").length,
+      total: rows.length,
+      hasOpen: rows.some((r) => r.status === "Open"),
+    }),
+    [rows]
+  );
+  const canFinalize = allowFinalize && !counts.hasOpen && rows.length > 0;
+
+  function addToBatch(store, trailer) {
+    const s = normStore(store);
+    const t = String(trailer || "").trim();
+    if (!s || !t) return;
+    if (rows.some((r) => String(r.trailer).toLowerCase() === t.toLowerCase())) return;
+    const id = Math.max(0, ...rows.map((r) => r.id)) + 1;
+    setRows((prev) => [...prev, { id, store: s, trailer: t, status: "Open", lane: "--", ms: false }]);
+  }
+  function finalize() {
+    if (!canFinalize) return;
+    setFinalized(true);
+    setRows((prev) => prev.filter((r) => r.status !== "SL"));
+    setReportMode('final');
+    setShowReport(true);
+  }
+  function locate() {
+    const t = String(slTrailer || "").trim();
+    const s = normStore(slStore);
+    let matches = [];
+    if (t) {
+      matches = rows.filter((r) => String(r.trailer).trim().toLowerCase() === t.toLowerCase());
+      setHighlightedIds(matches.length ? [matches[0].id] : []);
+    } else if (s) {
+      matches = rows.filter((r) => r.store === s);
+      setHighlightedIds(matches.map((m) => m.id));
+    } else {
+      setHighlightedIds([]);
+    }
+    setSelectedId(matches[0]?.id ?? null);
+    setSlStore("");
+    setSlTrailer("");
+  }
+
+  const selected = rows.find((r) => r.id === selectedId) || null;
+  const handlePrint = () => window.print();
+  const handleSend = () => {
+    if (reportMode !== 'final') return;
+    const activeRecipients = (recipients || []).filter((r) => r.active).map((r) => r.email);
+    if (!activeRecipients.length) return;
+    setSentToast(`Report for Batch ${batchId} sent to: ${activeRecipients.join(", ")}`);
+    setTimeout(() => setSentToast(""), 4000);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        {sentToast && (
+          <div className="mb-4 p-3 rounded-xl border bg-emerald-50 text-emerald-800 text-sm">✅ {sentToast}</div>
+        )}
+
+        <div className="grid grid-cols-3 gap-5 mb-6">
+          <div className={kCard}>
+            <div className="text-sm text-slate-600">SHIP COUNT (SL)</div>
+            <div className="mt-1 text-3xl font-semibold">{counts.sl}</div>
+          </div>
+          <div className={kCard}>
+            <div className="text-sm text-slate-600">HOLDS (H)</div>
+            <div className="mt-1 text-3xl font-semibold">{counts.h}</div>
+          </div>
+          <div className={kCard}>
+            <div className="text-sm text-slate-600">TOTAL TRAILERS</div>
+            <div className="mt-1 text-3xl font-semibold">{counts.total}</div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-12 gap-6">
+          <div className="col-span-8">
+            <div className={`${kCard} p-0`}>
+              <div className="px-5 py-4 border-b font-semibold">Trailers in Batch {batchId}</div>
+              <div className="px-5 pb-1">
+                <div className="grid grid-cols-12 text-[11px] text-slate-500 font-medium px-3">
+                  {columns.map((c) => (
+                    <div key={c.key} className={`col-span-3 py-2 ${c.w}`}>
+                      {c.label}
+                    </div>
+                  ))}
+                </div>
+                <div className="divide-y">
+                  {sortedRows.map((r) => {
+                    const hasSL = rows.some((rr) => rr.store === r.store && rr.status === "SL");
+                    const needsFlag = (r.status === "H" || r.status === "Open") && !hasSL;
+                    const isSelected = selectedId === r.id;
+                    const isHighlighted = highlightedIds.includes(r.id);
+                    const bg = isSelected ? "bg-blue-50" : isHighlighted ? "bg-amber-50" : "hover:bg-slate-50";
+                    return (
+                      <div
+                        key={r.id}
+                        className={`grid grid-cols-12 items-center px-3 py-2 text-sm ${bg}`}
+                        onClick={() => { setSelectedId(r.id); setShowOption(true); }}
+                      >
+                        <div className="col-span-3">
+                          {batchId === 126 && Array.isArray(r.stops) && r.stops.length ? (
+                            <div className="space-y-1">
+                              {(() => {
+                                const count = Math.min(r.stops.length, 3);
+                                const labels = count <= 1 ? ["Solo"] : count === 2 ? ["Nose", "Tail"] : ["Nose", "Middle", "Tail"];
+                                return r.stops.slice(0,3).map((sid, i) => (
+                                  <div key={i} className="flex items-center gap-2">
+                                    <div className="font-semibold tracking-wide">{sid || "—"}</div>
+                                    <span className="px-2 py-0.5 text-[10px] rounded-full font-medium border bg-blue-50 text-blue-700 border-blue-200">{labels[i]}</span>
+                                  </div>
+                                ));
+                              })()}
+                            </div>
+                          ) : (
+                            <>
+                              <div className="font-medium">{r.store || "—"}</div>
+                              <div className="text-[11px] text-slate-500">Lane {r.lane}</div>
+                            </>
+                          )}
+                        </div>
+                        <div className="col-span-3">
+                          {r.trailer}
+                          {batchId === 126 && (
+                            <div className="text-[11px] text-slate-500">{Array.isArray(r.stops) && r.stops.length > 1 ? "Multi-Stop" : "TR126 Solo"}</div>
+                          )}
+                        </div>
+                        <div className="col-span-3">
+                          {r.status === "SL" ? (
+                            <Badge tone="red">SL</Badge>
+                          ) : r.status === "H" ? (
+                            <Badge tone="green">H</Badge>
+                          ) : (
+                            <Badge>OPEN</Badge>
+                          )}
+                        </div>
+                        <div className="col-span-3 flex items-center gap-2">
+                          {r.ms ? <Badge tone="amber">YES</Badge> : <Badge>NO</Badge>}
+                          {needsFlag && <span title="No SL yet for this store">🚩</span>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="px-5 py-4 flex items-center gap-3 border-t">
+                <button className={kBtn} onClick={() => setShowReport(true)}>
+                  <FileText className="w-4 h-4" /> Run Report
+                </button>
+                <button
+                  disabled={!canFinalize}
+                  className={`${canFinalize ? "" : "opacity-50 "}px-3 py-2 rounded-xl border ${kShadow}`}
+                  onClick={finalize}
+                >
+                  {finalized ? "🔒 Finalized" : "✅ Finalize Batch"}
+                </button>
+                <button className={kBtn} onClick={onExit}>
+                  <X className="w-4 h-4" /> Exit
+                </button>
+                <button className={kBtn} onClick={() => window.location.reload()}>
+                  <RefreshCw className="w-4 h-4" /> Refresh
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="col-span-4">
+            <div className={`${kCard} p-5 sticky top-6`}>
+              <div className="font-semibold mb-1">Trailer Store Locator</div>
+              <p className="text-[12px] text-slate-500 mb-3">Enter Store + Trailer to locate. Status/MustShip/Loaded/StoreName are read-only.</p>
+              <div className="grid grid-cols-2 gap-3 mb-3">
+                <div>
+                  <div className="text-[12px] text-slate-600 mb-1">Store ID</div>
+                  <input
+                    value={slStore}
+                    onChange={(e) => setSlStore(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && locate()}
+                    className="w-full px-3 py-2 rounded-xl border bg-white"
+                  />
+                </div>
+                <div>
+                  <div className="text-[12px] text-slate-600 mb-1">Store Name</div>
+                  <div className="w-full px-3 py-2 rounded-xl border bg-slate-50 text-slate-500">
+                    {(() => {
+                      const id = normStore(slStore);
+                      return id ? getStoreName(id) : "—";
+                    })()}
+                  </div>
+                </div>
+              </div>
+              <div className="mb-3">
+                <div className="text-[12px] text-slate-600 mb-1">Trailer ID</div>
+                <input
+                  value={slTrailer}
+                  onChange={(e) => setSlTrailer(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && locate()}
+                  className="w-full px-3 py-2 rounded-xl border bg-white"
+                />
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-3">
+                {(() => {
+                  const t = String(slTrailer || "").trim().toLowerCase();
+                  const sid = normStore(slStore);
+                  const match = t ? rows.find((r) => String(r.trailer).trim().toLowerCase() === t) : null;
+                  const status = match?.status || "—";
+                  const ms = !!match?.ms;
+                  const loaded = sid ? rows.filter((r) => r.store === sid && r.status === "SL").length : 0;
+                  return (
+                    <>
+                      <div>
+                        <div className="text-[11px] text-slate-500">Status</div>
+                        <div className="mt-1">
+                          <Badge tone={status === "SL" ? "red" : status === "H" ? "green" : "gray"}>{status}</Badge>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-slate-500">Must Ship</div>
+                        <div className="mt-1">
+                          <Badge tone={ms ? "amber" : "gray"}>{ms ? "YES" : "NO"}</Badge>
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[11px] text-slate-500">Loaded</div>
+                        <div className="mt-1">
+                          <Badge tone="blue">{loaded}</Badge>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+              <div className="flex items-center gap-2 mb-4">
+                <button className={kBtn} onClick={locate}>
+                  <Search className="w-4 h-4" /> Locate
+                </button>
+                <button className={kBtn} onClick={() => addToBatch(slStore, slTrailer)}>
+                  <Truck className="w-4 h-4" /> Add to Batch
+                </button>
+                <button className={kBtn} onClick={() => { setSlStore(""); setSlTrailer(""); }}>
+                  <X className="w-4 h-4" /> Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {showReport && (
+          <ReportModal
+            batchId={batchId}
+            rows={rows}
+            recipients={recipients}
+            onClose={() => setShowReport(false)}
+            onPrint={handlePrint}
+            onSend={handleSend}
+            mode={reportMode}
+            setMode={setReportMode}
+          />
+        )}
+
+        {showOption && selected && (
+          <TrailerOptionMini
+            row={selected}
+            setRows={setRows}
+            batchId={batchId}
+            onClose={() => setShowOption(false)}
+            onRevise={() => { setShowOption(false); setShowBackend(true); }}
+          />
+        )}
+
+        {showBackend && selected && (
+          <TrailerBackendPanel
+            row={selected}
+            setRows={setRows}
+            batchId={batchId}
+            is126={batchId === 126}
+            onClose={() => setShowBackend(false)}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   All Batches Screen (no finalize here)
+========================= */
+function AllBatchesScreen({ batches, onExit }) {
+  const rows = useMemo(() =>
+    batches.flatMap((b) =>
+      (b.trailers || []).map((t, i) => ({
+        id: `${b.id}-${i+1}`,
+        batchId: b.id,
+        store: t.store,
+        trailer: t.trailer,
+        status: t.status,
+        lane: t.lane ?? "--",
+        ms: !!t.mustShip,
+        stops: t.stops || [],
+      }))
+    ).sort((a, b) => {
+      const la = Number.isFinite(parseInt(a.lane, 10)) ? parseInt(a.lane, 10) : Number.POSITIVE_INFINITY;
+      const lb = Number.isFinite(parseInt(b.lane, 10)) ? parseInt(b.lane, 10) : Number.POSITIVE_INFINITY;
+      if (la !== lb) return la - lb;
+      if (a.batchId !== b.batchId) return a.batchId - b.batchId;
+      return String(a.trailer).localeCompare(String(b.trailer));
+    }),
+  [batches]);
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <div className="max-w-7xl mx-auto px-6 py-6">
+        <div className="flex items-center justify-between mb-4">
+          <h1 className="text-xl font-semibold">All Batches</h1>
+          <button className={kBtn} onClick={onExit}>
+            <X className="w-4 h-4" /> Back
+          </button>
+        </div>
+
+        <div className={`${kCard} p-0`}>
+          <div className="px-5 py-4 border-b font-semibold grid grid-cols-12">
+            <div className="col-span-2">BATCH</div>
+            <div className="col-span-3">STORE</div>
+            <div className="col-span-3">TRAILER</div>
+            <div className="col-span-2">STATUS</div>
+            <div className="col-span-2">MS</div>
+          </div>
+          <div>
+            {rows.map((r) => (
+              <div key={r.id} className="grid grid-cols-12 items-center px-5 py-2 border-t text-sm hover:bg-slate-50">
+                <div className="col-span-2">{r.batchId}</div>
+                <div className="col-span-3">
+                  {r.batchId === 126 && Array.isArray(r.stops) && r.stops.length ? (
+                    <div className="space-y-1">
+                      {(() => {
+                        const count = Math.min(r.stops.length, 3);
+                        const labels = count <= 1 ? ["Solo"] : count === 2 ? ["Nose", "Tail"] : ["Nose", "Middle", "Tail"];
+                        return r.stops.slice(0,3).map((sid, i) => (
+                          <div key={i} className="flex items-center gap-2">
+                            <div className="font-medium">{sid || "—"}</div>
+                            <span className="px-2 py-0.5 text-[10px] rounded-full font-medium border bg-blue-50 text-blue-700 border-blue-200">{labels[i]}</span>
+                          </div>
+                        ));
+                      })()}
+                      <div className="text-[11px] text-slate-500">Lane {r.lane}</div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="font-medium">{r.store || "—"}</div>
+                      <div className="text-[11px] text-slate-500">Lane {r.lane}</div>
+                    </>
+                  )}
+                </div>
+                <div className="col-span-3">{r.trailer}</div>
+                <div className="col-span-2">
+                  {r.status === "SL" ? <Badge tone="red">SL</Badge> : r.status === "H" ? <Badge tone="green">H</Badge> : <Badge>OPEN</Badge>}
+                </div>
+                <div className="col-span-2">{r.ms ? <Badge tone="amber">YES</Badge> : <Badge>NO</Badge>}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   Admin Screen
+   - Manage recipients (email itinerary)
+   - Redact finalized reports
+   - Manage USERS (login access control)
+========================= */
+function AdminScreen({ recipients, setRecipients, reports, setReports, users, setUsers, onExit, currentUser }) {
+  const [email, setEmail] = useState("");
+  const [toast, setToast] = useState("");
+  const [newUser, setNewUser] = useState({ username: "", password: "", role: "User" });
+
+  const addRecipient = () => {
+    const e = email.trim();
+    if (!e) return;
+    if (recipients.some((r) => r.email.toLowerCase() === e.toLowerCase())) return;
+    setRecipients((prev) => [...prev, { email: e, active: true }]);
+    setEmail("");
+  };
+  const toggleRecipient = (idx) => setRecipients((prev) => prev.map((r, i) => (i === idx ? { ...r, active: !r.active } : r)));
+  const removeRecipient = (idx) => setRecipients((prev) => prev.filter((_, i) => i !== idx));
+
+  const redact = (batchId) => {
+    setReports((prev) => prev.map((r) => (r.batchId === batchId ? { ...r, redacted: true, updatedAt: Date.now() } : r)));
+    setToast(`Batch ${batchId} report redacted and overwritten.`);
+    setTimeout(() => setToast(""), 4000);
+  };
+
+  const addUser = () => {
+    const u = newUser.username.trim();
+    if (!u || !newUser.password) return;
+    if (users.some((x) => x.username.toLowerCase() === u.toLowerCase())) return;
+    setUsers((prev) => [...prev, { username: u, password: newUser.password, role: newUser.role, active: true }]);
+    setNewUser({ username: "", password: "", role: "User" });
+  };
+  const toggleUser = (idx) => setUsers((prev) => prev.map((u, i) => (i === idx ? { ...u, active: !u.active } : u)));
+  const removeUser = (idx) => setUsers((prev) => prev.filter((_, i) => i !== idx));
+  const setRole = (idx, role) => setUsers((prev) => prev.map((u, i) => (i === idx ? { ...u, role } : u)));
+  const resetPassword = (idx) => {
+    const pw = prompt("Enter new password:");
+    if (!pw) return;
+    setUsers((prev) => prev.map((u, i) => (i === idx ? { ...u, password: pw } : u)));
+  };
+
+  const isAdmin = currentUser?.role === "Admin";
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <div className="sticky top-0 z-10 bg-white/70 backdrop-blur border-b">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-blue-600" />
+            <div>
+              <div className="text-sm text-slate-500">Trailer Finalization</div>
+              <div className="font-semibold text-slate-800">Admin</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button className={kBtn} onClick={onExit}>
+              <PanelsTopLeft className="w-4 h-4" /> Back to Home
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-5xl mx-auto px-4 mt-6 space-y-6 pb-24">
+        {toast && <div className="p-3 rounded-xl border bg-emerald-50 text-emerald-800 text-sm">✅ {toast}</div>}
+
+        {/* USERS */}
+        <div className={kCard}>
+          <div className="flex items-center gap-2 mb-3">
+            <Users className="w-4 h-4" />
+            <div className="font-semibold">Users (Login Access Control)</div>
+          </div>
+
+          {isAdmin ? (
+            <>
+              <div className="grid grid-cols-12 gap-3">
+                <div className="col-span-4">
+                  <div className="text-xs text-slate-500 mb-1">Username</div>
+                  <input className="w-full px-3 py-2 rounded-xl border" value={newUser.username} onChange={(e) => setNewUser({ ...newUser, username: e.target.value })} />
+                </div>
+                <div className="col-span-4">
+                  <div className="text-xs text-slate-500 mb-1">Password</div>
+                  <input type="password" className="w-full px-3 py-2 rounded-xl border" value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} />
+                </div>
+                <div className="col-span-2">
+                  <div className="text-xs text-slate-500 mb-1">Role</div>
+                  <select className="w-full px-3 py-2 rounded-xl border" value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}>
+                    <option>User</option>
+                    <option>Admin</option>
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <button className={kBtnPrimary} onClick={addUser} style={{ marginTop: 24 }}>
+                    <UserPlus className="w-4 h-4" /> Add User
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-4 divide-y">
+                {users.length ? users.map((u, i) => (
+                  <div key={i} className="py-3 flex items-center justify-between">
+                    <div>
+                      <div className="font-medium">{u.username}</div>
+                      <div className="text-xs text-slate-500">Role: {u.role} • Status: {u.active ? "Active" : "Disabled"}</div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <select className="px-2 py-1 rounded-lg border text-sm" value={u.role} onChange={(e) => setRole(i, e.target.value)}>
+                        <option>User</option>
+                        <option>Admin</option>
+                      </select>
+                      <button className={kBtn} onClick={() => toggleUser(i)}>{u.active ? "Disable" : "Enable"}</button>
+                      <button className={kBtn} onClick={() => resetPassword(i)}><Lock className="w-4 h-4" /> Reset PW</button>
+                      <button className={kBtn} onClick={() => removeUser(i)}><Trash2 className="w-4 h-4" /> Remove</button>
+                    </div>
+                  </div>
+                )) : (
+                  <div className="text-sm text-slate-600 py-3">No users yet.</div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="text-sm text-slate-600">Admin permissions required to manage users.</div>
+          )}
+        </div>
+
+        {/* RECIPIENTS */}
+        <div className={kCard}>
+          <div className="flex items-center gap-2 mb-3">
+            <Mail className="w-4 h-4" />
+            <div className="font-semibold">Send Report — Recipients</div>
+          </div>
+
+          <div className="grid grid-cols-12 gap-3">
+            <div className="col-span-9">
+              <input
+                placeholder="add@recipient.com"
+                className="w-full px-3 py-2 rounded-xl border"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addRecipient()}
+              />
+            </div>
+            <div className="col-span-3">
+              <button className={kBtnPrimary} onClick={addRecipient}>
+                <Mail className="w-4 h-4" /> Add Recipient
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-4 divide-y">
+            {recipients.length ? (
+              recipients.map((r, i) => (
+                <div key={i} className="py-3 flex items-center justify-between">
+                  <div>
+                    <div className="font-medium">{r.email}</div>
+                    <div className="text-xs text-slate-500">Status: {r.active ? "Active" : "Inactive"}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button className={kBtn} onClick={() => toggleRecipient(i)}>
+                      {r.active ? "Disable" : "Enable"}
+                    </button>
+                    <button className={kBtn} onClick={() => removeRecipient(i)}>
+                      <Trash2 className="w-4 h-4" /> Remove
+                    </button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-sm text-slate-600 py-3">No recipients yet.</div>
+            )}
+          </div>
+        </div>
+
+        {/* REDACT */}
+        <div className={kCard}>
+          <div className="font-semibold mb-2">Redact Finalized Batches</div>
+          <div className="text-sm text-slate-600 mb-3">Select a finalized batch to redact and overwrite its saved report.</div>
+          <div className="divide-y">
+            {reports.length ? (
+              reports.map((r) => (
+                <div key={r.batchId} className="py-3 flex items-center justify-between">
+                  <div>
+                    <div className="font-medium">Batch {r.batchId}</div>
+                    <div className="text-xs text-slate-500">
+                      {r.redacted ? "Redacted" : "Finalized"}{r.updatedAt ? ` • ${new Date(r.updatedAt).toLocaleString()}` : ""}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button className={kBtnPrimary} onClick={() => redact(r.batchId)}>Redact & Overwrite</button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-sm text-slate-600 py-3">No finalized batches found.</div>
+            )}
+          </div>
+        </div>
+
+        <div className={`${kCard} text-sm text-slate-600`}>
+          <div className="font-semibold mb-1">How sending will work in production</div>
+          <ol className="list-decimal pl-5 space-y-1">
+            <li>Generate the batch report (PDF) on Run/Finalize.</li>
+            <li>Trigger a Power Automate flow, passing Batch ID and file URL.</li>
+            <li>Flow sends email to the active recipients from your SharePoint list.</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   HOME APP (post-login)
+========================= */
+function HomeApp({ onOpenAdmin, onOpenAll, onOpenBatch, query, setQuery, batches, recipients, currentUser, onLogout }) {
+  const sl_121_125 = useMemo(
+    () => batches.filter((b) => b.id >= 121 && b.id <= 125).flatMap((b) => b.trailers).filter((t) => t.status === "SL").length,
+    [batches]
+  );
+  const h_all = useMemo(() => batches.flatMap((b) => b.trailers).filter((t) => t.status === "H").length, [batches]);
+
+  const filtered = query.trim() ? batches.filter((b) => String(b.id).includes(query.trim())) : batches;
+  const isAdmin = currentUser?.role === "Admin";
+
+  return (
+    <div className="min-h-screen bg-slate-100">
+      <div className="sticky top-0 z-10 bg-white/70 backdrop-blur border-b">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl bg-blue-600" />
+            <div>
+              <div className="text-sm text-slate-500">Trailer Finalization</div>
+              <div className="font-semibold text-slate-800">Home</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className={`${kCard} p-2 inline-flex items-center gap-2`}>
+              <Search className="w-4 h-4 text-slate-500" />
+              <input
+                className="outline-none text-sm placeholder:text-slate-400"
+                placeholder="Find batch (e.g., 123)"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <button className={kBtn} onClick={() => setQuery("")}>
+              <RefreshCw className="w-4 h-4" /> Reset
+            </button>
+            <button className={kBtn} onClick={onOpenAll}>
+              <PanelsTopLeft className="w-4 h-4" /> All Batches
+            </button>
+            <button className={`${isAdmin ? "" : "opacity-50 cursor-not-allowed"} ${kBtn}`} onClick={isAdmin ? onOpenAdmin : undefined} title={isAdmin ? "" : "Admin only"}>
+              <Settings className="w-4 h-4" /> Admin
+            </button>
+            <button className={kBtn} onClick={onLogout} title="Sign out">
+              <LogOut className="w-4 h-4" /> Logout
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="max-w-5xl mx-auto px-4 mt-6 space-y-4 pb-24">
+        <div className="grid grid-cols-3 gap-4">
+          <div className={kCard}>
+            <div className="text-sm text-slate-600">SL Count (121–125)</div>
+            <div className="mt-1 text-3xl font-semibold">{sl_121_125}</div>
+          </div>
+          <div className={kCard}>
+            <div className="text-sm text-slate-600">Hold Count (121–126)</div>
+            <div className="mt-1 text-3xl font-semibold">{h_all}</div>
+          </div>
+          <div className={kCard}>
+            <div className="text-sm text-slate-600">Active Recipients</div>
+            <div className="mt-1 text-3xl font-semibold">{recipients.filter((r) => r.active).length}</div>
+          </div>
+        </div>
+
+        {filtered.map((b) => {
+          const msRemain = b.trailers.filter((t) => t.mustShip && t.status !== "SL").length;
+          const sl = b.trailers.filter((t) => t.status === "SL").length;
+          const h = b.trailers.filter((t) => t.status === "H").length;
+          const isClosed = b.status === "Closed";
+          return (
+            <div key={b.id} className={`${kCard} relative`}>
+              <div className="flex items-start justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="pt-1 text-slate-400">
+                    <GripVertical className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="text-xs text-slate-500">Batch</div>
+                    <div className="text-lg font-semibold text-slate-800">{b.id}</div>
+                    <div className="mt-1 text-xs text-slate-500">
+                      {isClosed ? "Closed" : `Open date: ${new Date(b.openDate).toLocaleString()}`}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div
+                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+                      isClosed ? "bg-slate-50 text-slate-700 border-slate-200"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    }`}
+                  >
+                    {isClosed ? "Closed" : "Open"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Badge tone="amber">MS Remaining: {msRemain}</Badge>
+                <Badge tone="green">SL: {sl}</Badge>
+                <Badge tone="red">H: {h}</Badge>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className={kBtnPrimary} onClick={() => onOpenBatch(b.id)}>
+                  <FolderOpen className="w-4 h-4" /> Open Batch
+                </button>
+                <button className={kBtn}>
+                  <FileText className="w-4 h-4" /> Run Report
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* =========================
+   ROOT APP (ties it all together)
+========================= */
+export default function App() {
+  // Seed users (managed in Admin). Passwords are plain here for sandbox only.
+  const [users, setUsers] = useState([
+    { username: "admin", password: "admin123", role: "Admin", active: true },
+    { username: "jeremy", password: "welcome1", role: "User", active: true },
+  ]);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authError, setAuthError] = useState("");
+
+  // Seed data
+  const [batches, setBatches] = useState([
+    { id: 121, status: "Closed", openDate: "2025-10-01T08:05:00Z", trailers: [] },
+    { id: 122, status: "Closed", openDate: "2025-10-01T09:10:00Z", trailers: [] },
+    {
+      id: 123, status: "Open", openDate: "2025-10-03T12:30:00Z",
+      trailers: [
+        { store: "0488", trailer: "TR12345", status: "SL", mustShip: true, lane: 6 },
+        { store: "0514", trailer: "TR22331", status: "H",  mustShip: false, lane: 5 },
+        { store: "0602", trailer: "TR99870", status: "Open", mustShip: true, lane: 7 },
+      ],
+    },
+    { id: 124, status: "Closed", openDate: "2025-10-02T07:50:00Z", trailers: [] },
+    { id: 125, status: "Closed", openDate: "2025-10-02T09:22:00Z", trailers: [] },
+    {
+      id: 126, status: "Open", openDate: "2025-10-04T06:30:00Z",
+      trailers: [
+        { store: "0488", trailer: "TR126-01", status: "Open", mustShip: true, stops: ["0488", "0514", "0604"], lane: 6 },
+        { store: "0836", trailer: "TR126-02", status: "H", mustShip: false, stops: ["0836"], lane: 5 },
+      ],
+    },
+  ]);
+
+  const [recipients, setRecipients] = useState([
+    { email: "shipping-leads@walmart.com", active: true },
+    { email: "ops-manager@walmart.com", active: true },
+  ]);
+
+  const [reports, setReports] = useState(() => [
+    { batchId: 121, redacted: false },
+    { batchId: 122, redacted: false },
+    { batchId: 124, redacted: false },
+    { batchId: 125, redacted: false },
+  ]);
+
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState("welcome"); // welcome | home | admin | all | batch
+  const [activeBatchId, setActiveBatchId] = useState(null);
+
+  // Auth
+  const handleLogin = (username, password) => {
+    setAuthError("");
+    const user = users.find(
+      (u) => u.username.toLowerCase() === username.toLowerCase()
+    );
+    if (!user || !user.active || user.password !== password) {
+      setAuthError("Invalid credentials or inactive account.");
+      return;
+    }
+    setCurrentUser({ username: user.username, role: user.role });
+    setView("home");
+  };
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setView("welcome");
+  };
+
+  // Navigation helpers
+  function openBatch(id) {
+    setActiveBatchId(id);
+    setView("batch");
+  }
+
+  if (!currentUser) {
+    return <WelcomeLogin onLogin={handleLogin} authError={authError} />;
+  }
+
+  if (view === "admin") {
+    return (
+      <AdminScreen
+        recipients={recipients} setRecipients={setRecipients}
+        reports={reports} setReports={setReports}
+        users={users} setUsers={setUsers}
+        currentUser={currentUser}
+        onExit={() => setView("home")}
+      />
+    );
+  }
+  if (view === "all") {
+    return <AllBatchesScreen batches={batches} onExit={() => setView("home")} />;
+  }
+  if (view === "batch" && activeBatchId !== null) {
+    const batch = batches.find((b) => b.id === activeBatchId);
+    const seed = batch?.trailers || [];
+    return (
+      <CommonBatchScreen
+        batchId={activeBatchId}
+        seedRows={seed.map((t, i) => ({
+          id: i + 1,
+          store: t.store,
+          trailer: t.trailer,
+          status: t.status,
+          lane: t.lane ?? "--",
+          ms: !!t.mustShip,
+          ...(activeBatchId === 126 ? { stops: t.stops || [] } : {})
+        }))}
+        onExit={() => {
+          setActiveBatchId(null);
+          setView("home");
+        }}
+        allowFinalize={true}
+        recipients={recipients}
+      />
+    );
+  }
+
+  // Home (default after login)
+  return (
+    <HomeApp
+      onOpenAdmin={() => setView("admin")}
+      onOpenAll={() => setView("all")}
+      onOpenBatch={openBatch}
+      query={query}
+      setQuery={setQuery}
+      batches={batches}
+      recipients={recipients}
+      currentUser={currentUser}
+      onLogout={handleLogout}
+    />
+  );
+}
